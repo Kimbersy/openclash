@@ -1,0 +1,2 @@
+# Google Play service endpoint; keep this precise to preserve existing routing.
+DOMAIN,services.googleapis.cn
