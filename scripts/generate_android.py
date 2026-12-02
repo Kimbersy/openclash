@@ -1034,11 +1034,19 @@ def generate_rule_providers(
         if target.startswith("[]"):
             continue
 
-        number += 1
+        # Keep existing numbered provider IDs and cache paths stable when
+        # adding the exact Google Play exception before the China list.
+        if (
+            target.lower().startswith("https://raw.githubusercontent.com/kimbersy/openclash/")
+            and target.endswith("/list/GooglePlay.list")
+        ):
+            provider_id = "rule_google_play"
+        else:
+            number += 1
+            provider_id = f"rule_{number:02d}"
 
-        provider_id = (
-            f"rule_{number:02d}"
-        )
+        if any(existing_id == provider_id for existing_id, _, _ in mapping):
+            raise ValueError(f"Duplicate rule provider ID: {provider_id}")
 
         mapping.append(
             (
