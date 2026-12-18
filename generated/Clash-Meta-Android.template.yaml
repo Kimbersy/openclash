@@ -733,6 +733,14 @@ rule-providers:
     path: './rule_providers/rule_google_play.list'
     interval: 86400
     proxy: '🌍 国外'
+  rule_epic_download:
+    type: http
+    behavior: classical
+    format: text
+    url: 'https://raw.githubusercontent.com/Kimbersy/openclash/47d2778d3940509239546b75ba220c348afa34a8/list/EpicDownload.list'
+    path: './rule_providers/rule_epic_download.list'
+    interval: 86400
+    proxy: '🌍 国外'
   rule_16:
     type: http
     behavior: classical
@@ -783,6 +791,7 @@ rules:
   - 'RULE-SET,rule_14,🧿 Steam'
   - 'RULE-SET,rule_15,💳 PayPal'
   - 'RULE-SET,rule_google_play,🌍 国外'
+  - 'RULE-SET,rule_epic_download,🏠 国内'
   - 'RULE-SET,rule_16,🏠 国内'
   - 'RULE-SET,rule_17,🌍 国外'
   - 'RULE-SET,rule_18,🌍 国外'
