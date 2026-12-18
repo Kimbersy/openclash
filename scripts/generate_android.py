@@ -1041,6 +1041,11 @@ def generate_rule_providers(
             and target.endswith("/list/GooglePlay.list")
         ):
             provider_id = "rule_google_play"
+        elif (
+            target.lower().startswith("https://raw.githubusercontent.com/kimbersy/openclash/")
+            and target.endswith("/list/EpicDownload.list")
+        ):
+            provider_id = "rule_epic_download"
         else:
             number += 1
             provider_id = f"rule_{number:02d}"
