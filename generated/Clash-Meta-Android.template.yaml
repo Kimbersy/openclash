@@ -737,7 +737,7 @@ rule-providers:
     type: http
     behavior: classical
     format: text
-    url: 'https://raw.githubusercontent.com/Kimbersy/openclash/47d2778d3940509239546b75ba220c348afa34a8/list/EpicDownload.list'
+    url: 'https://raw.githubusercontent.com/Kimbersy/openclash/4830dec11611198c1f3c518a27c7b1afd2afb5c9/list/EpicDownload.list'
     path: './rule_providers/rule_epic_download.list'
     interval: 86400
     proxy: '🌍 国外'
