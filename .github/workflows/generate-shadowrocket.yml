@@ -11,6 +11,7 @@ on:
       - "Clash-Li.ini"
       - "scripts/generate_shadowrocket.py"
       - "scripts/generate_android.py"
+      - "tests/test_epic_download_rules.py"
       - ".github/workflows/generate-shadowrocket.yml"
 
 permissions:
@@ -132,6 +133,9 @@ jobs:
 
           print("Generated configuration validation passed.")
           PY
+
+      - name: Validate Epic download rule boundaries
+        run: python tests/test_epic_download_rules.py
 
       - name: Show generated files
         run: |
