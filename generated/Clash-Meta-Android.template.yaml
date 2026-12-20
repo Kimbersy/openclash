@@ -662,6 +662,14 @@ rule-providers:
     path: './rule_providers/rule_07.list'
     interval: 86400
     proxy: '🌍 国外'
+  rule_apple_tv_video:
+    type: http
+    behavior: classical
+    format: text
+    url: 'https://raw.githubusercontent.com/Kimbersy/openclash/705619af1974a6c1c8fce6dee84de6e749e8bbb7/list/AppleTVVideo.list'
+    path: './rule_providers/rule_apple_tv_video.list'
+    interval: 86400
+    proxy: '🌍 国外'
   rule_08:
     type: http
     behavior: classical
@@ -783,6 +791,7 @@ rules:
   - 'RULE-SET,rule_05,📺 流媒体'
   - 'RULE-SET,rule_06,📺 流媒体'
   - 'RULE-SET,rule_07,🏰 Disney+'
+  - 'RULE-SET,rule_apple_tv_video,🍎 AppleTV+'
   - 'RULE-SET,rule_08,🍎 AppleTV+'
   - 'RULE-SET,rule_09,📺 流媒体'
   - 'RULE-SET,rule_10,🟢 Spotify'
