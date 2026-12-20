@@ -158,6 +158,8 @@ jobs:
           uid=$(id -u); gid=$(id -g)
           sudo unshare --net --fork --kill-child -- bash -euc '
             ip link set lo up
+            ip addr add 192.0.2.10/32 dev lo
+            ip -6 addr add 2001:db8::10/128 dev lo nodad
             exec setpriv --reuid "$1" --regid "$2" --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs env -i PATH=/usr/bin:/bin HOME="$3" TMPDIR="$3" /usr/bin/timeout --kill-after=5s 75s /usr/bin/python3 -B "$3/probe.py" "$3/mihomo"
           ' -- "$uid" "$gid" "$root"
 
