@@ -145,14 +145,19 @@ jobs:
       - name: Verify exact DNS family policy in isolated reference core
         if: github.ref == 'refs/heads/automation-test'
         shell: bash
-        timeout-minutes: 4
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           root=$(mktemp -d "$RUNNER_TEMP/scoped-dns.XXXXXXXX")
           trap 'rc=$?; rm -rf -- "$root"; test ! -e "$root"; echo "CLEANUP=SCOPED_DNS EXIT=$rc"; exit "$rc"' EXIT
-          curl -q --proto '=https' --tlsv1.2 -fLsS --connect-timeout 10 --max-time 60 -o "$root/core.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz
-          printf '%s  %s\n' 2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06 "$root/core.gz" | sha256sum -c -
-          gzip -dc "$root/core.gz" > "$root/mihomo"
+          revision=e183c580082a32e567157924613af8fe14f4e070
+          git init -q "$root/src"
+          git -C "$root/src" fetch --depth=1 https://github.com/MetaCubeX/mihomo.git "$revision"
+          git -C "$root/src" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$root/src" rev-parse HEAD)" = "$revision"
+          (cd "$root/src" && CGO_ENABLED=0 go build -mod=readonly -tags with_gvisor -o "$root/mihomo" .)
+          sha256sum "$root/mihomo"
+          cp scripts/apple_tv_dns.py "$root/"
           chmod 755 "$root/mihomo"
           cp tests/probe_scoped_dns_ipv4.py "$root/probe.py"
           uid=$(id -u); gid=$(id -g)
