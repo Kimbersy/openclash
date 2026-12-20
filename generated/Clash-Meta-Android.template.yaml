@@ -133,6 +133,7 @@ proxy-groups:
       - '🇯🇵日本'
       - '🇹🇼台湾'
       - '📶 高带宽'
+      - 'DIRECT'
       - 'REJECT'
   - name: '🟢 Spotify'
     type: select
