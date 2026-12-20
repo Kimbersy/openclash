@@ -1046,6 +1046,11 @@ def generate_rule_providers(
             and target.endswith("/list/EpicDownload.list")
         ):
             provider_id = "rule_epic_download"
+        elif (
+            target.lower().startswith("https://raw.githubusercontent.com/kimbersy/openclash/")
+            and target.endswith("/list/AppleTVVideo.list")
+        ):
+            provider_id = "rule_apple_tv_video"
         else:
             number += 1
             provider_id = f"rule_{number:02d}"

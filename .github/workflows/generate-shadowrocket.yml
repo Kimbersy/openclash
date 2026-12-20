@@ -12,6 +12,8 @@ on:
       - "scripts/generate_shadowrocket.py"
       - "scripts/generate_android.py"
       - "tests/test_epic_download_rules.py"
+      - "tests/test_apple_tv_video_rules.py"
+      - "list/AppleTVVideo.list"
       - ".github/workflows/generate-shadowrocket.yml"
 
 permissions:
@@ -136,6 +138,9 @@ jobs:
 
       - name: Validate Epic download rule boundaries
         run: python tests/test_epic_download_rules.py
+
+      - name: Validate Apple TV video scope and provider stability
+        run: python tests/test_apple_tv_video_rules.py
 
       - name: Show generated files
         run: |
