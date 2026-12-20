@@ -142,6 +142,25 @@ jobs:
       - name: Validate Apple TV video scope and provider stability
         run: python tests/test_apple_tv_video_rules.py
 
+      - name: Verify exact DNS family policy in isolated reference core
+        if: github.ref == 'refs/heads/automation-test'
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/scoped-dns.XXXXXXXX")
+          trap 'rc=$?; rm -rf -- "$root"; test ! -e "$root"; echo "CLEANUP=SCOPED_DNS EXIT=$rc"; exit "$rc"' EXIT
+          curl -q --proto '=https' --tlsv1.2 -fLsS --connect-timeout 10 --max-time 60 -o "$root/core.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz
+          printf '%s  %s\n' 2763f5b414527f7baf6dc57e3f82f3ab561eedf34bfd7c2f2cde1f7e592efe06 "$root/core.gz" | sha256sum -c -
+          gzip -dc "$root/core.gz" > "$root/mihomo"
+          chmod 755 "$root/mihomo"
+          cp tests/probe_scoped_dns_ipv4.py "$root/probe.py"
+          uid=$(id -u); gid=$(id -g)
+          sudo unshare --net --fork --kill-child -- bash -euc '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs env -i PATH=/usr/bin:/bin HOME="$3" TMPDIR="$3" /usr/bin/timeout --kill-after=5s 75s /usr/bin/python3 -B "$3/probe.py" "$3/mihomo"
+          ' -- "$uid" "$gid" "$root"
+
       - name: Show generated files
         run: |
           echo "===== Generated files ====="
