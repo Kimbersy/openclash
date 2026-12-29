@@ -457,36 +457,61 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
-    # iOS: region names resolve directly to their existing automatic policy.
-    # Keep regex-only manual selectors as explicit optional business choices.
-    regions = {"🇭🇰香港", "🇹🇼台湾", "🇯🇵日本", "🇸🇬新加坡",
-               "🇰🇷韩国", "🇺🇸美国", "🇩🇪德国", "其他"}
+    # Collapse source selector wrappers into native iOS automatic policies.
+    # Keep only genuinely referenced helper pools (e.g. bandwidth fallback).
     by_name = {g.name: g for g in groups}
+    wrappers = {}
+    for g in groups:
+        if g.kind != "select":
+            continue
+        refs = group_refs(g.tokens)
+        if refs and refs[0] in (g.name + "-自动", g.name + "-兜底"):
+            target = by_name.get(refs[0])
+            if target and target.kind in ("url-test", "fallback"):
+                wrappers[g.name] = target
+    removed = {g.name for g in wrappers.values()}
+    # Automatic pools referenced by a fallback remain separate dependencies.
+    retained = {ref for g in groups if g.kind != "select"
+                for ref in group_refs(g.tokens)}
+    aliases = {target.name: name for name, target in wrappers.items()
+               if target.name not in retained}
+    manual = {}
+    for name, target in wrappers.items():
+        regex = group_regex(by_name[name].tokens)
+        if regex:
+            manual[name] = Group(name + "-手动", "select", [regex])
     adapted = []
     for group in groups:
-        if group.name in regions:
-            auto = by_name[group.name + "-自动"]
-            if auto.kind not in ("url-test", "fallback"):
-                raise ValueError("Unexpected regional automatic policy")
-            adapted.append(Group(group.name, auto.kind, auto.tokens))
-            regex = group_regex(group.tokens) or group_regex(auto.tokens)
-            if not regex:
-                raise ValueError("Missing regional manual filter")
-            adapted.append(Group(group.name + "-手动", "select", [regex]))
+        if group.name in aliases:
+            continue
+        if group.name in wrappers:
+            target = wrappers[group.name]
+            adapted.append(Group(group.name, target.kind, target.tokens))
+            if group.name in manual:
+                adapted.append(manual[group.name])
             continue
         if group.kind == "select":
             refs = group_refs(group.tokens)
             extras = []
             for ref in refs:
-                if ref in regions:
-                    extras.append(ref + "-手动")
-                    # Preserve other explicitly reachable regional choices.
-                    extras.extend(x for x in group_refs(by_name[ref].tokens)
-                                  if x != ref + "-自动")
+                if ref in wrappers:
+                    if ref in manual:
+                        extras.append(manual[ref].name)
+                    extras.extend(group_refs(by_name[ref].tokens)[1:])
             extras = list(dict.fromkeys(x for x in extras if x not in refs))
             group = Group(group.name, group.kind,
                           group.tokens + ["[]" + x for x in extras])
         adapted.append(group)
+    adapted = [Group(g.name, g.kind,
+                     ["[]" + aliases.get(t[2:], t[2:]) if t.startswith("[]")
+                      else t for t in g.tokens]) for g in adapted]
+    names = {g.name for g in adapted}
+    if len(names) != len(adapted):
+        raise ValueError("Duplicate iOS policy name")
+    for g in adapted:
+        if any(ref not in names and ref not in ("DIRECT", "REJECT")
+               for ref in group_refs(g.tokens)):
+            raise ValueError("Missing iOS policy dependency: " + g.name)
     for group in adapted:
         line = build_group_line(group)
 
