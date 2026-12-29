@@ -490,6 +490,21 @@ def generate_shadowrocket(
             adapted.append(Group(group.name, "select", ["[]" + ordinary.name, regex]))
         else:
             adapted.append(group)
+    # Shadowrocket regex pools and explicit members must be separate.
+    separated = []
+    for g in adapted:
+        refs, regex = group_refs(g.tokens), group_regex(g.tokens)
+        if g.kind == "select" and refs and regex:
+            manual = "所有-手动" if g.name.endswith("-兜底") else g.name + "-手动"
+            separated.append(Group(g.name, "select", ["[]" + r for r in refs] + ["[]" + manual]))
+            if not g.name.endswith("-兜底"):
+                separated.append(Group(manual, "select", [regex]))
+        else:
+            separated.append(g)
+    adapted = separated
+    for g in adapted:
+        if group_refs(g.tokens) and group_regex(g.tokens):
+            raise ValueError("Mixed explicit and regex members: " + g.name)
     names = {g.name for g in adapted}
     if len(names) != len(adapted):
         raise ValueError("Duplicate iOS policy name")
