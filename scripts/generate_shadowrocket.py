@@ -249,47 +249,19 @@ def group_params(tokens: list[str]) -> tuple[int, int, int]:
 # ==========================================================
 
 def shadowrocket_ruleset_url(url: str) -> str:
-    """
-    只做“同一规则集在不同客户端中的路径适配”。
-
-    Blackmatrix7：
-        /rule/Clash/
-    转为：
-        /rule/Shadowrocket/
-
-    用户自己的 AI.list、liandu2024 等地址保持不变。
-
-    Global 在 Blackmatrix7 的 Shadowrocket 发布结构中使用 Proxy.list，
-    因此只做对应客户端路径转换，不改变它在 INI 中的策略归属。
-    """
-
-    marker = (
-        "raw.githubusercontent.com/"
-        "blackmatrix7/"
-        "ios_rule_script/"
-    )
-
-    if marker not in url:
-        return url
-
-    if "/rule/Clash/Global/Global.list" in url:
-        return (
-            "https://raw.githubusercontent.com/"
-            "blackmatrix7/"
-            "ios_rule_script/"
-            "release/rule/"
-            "Shadowrocket/"
-            "Proxy/"
-            "Proxy.list"
-        )
-
-    if "/rule/Clash/" in url:
-        return url.replace(
-            "/rule/Clash/",
-            "/rule/Shadowrocket/",
-        )
-
+    """Preserve upstream rule identity and branch; only change client format."""
+    if url.startswith("https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/"):
+        return url.replace("/rule/Clash/", "/rule/Shadowrocket/")
     return url
+
+
+def shadowrocket_ruleset_entries(url: str, policy: str) -> list[str]:
+    """Upstream splits large aggregate lists into typed and domain-only files."""
+    native = shadowrocket_ruleset_url(url)
+    entries = [f"RULE-SET,{native},{policy}"]
+    if re.fullmatch(r"https://raw\.githubusercontent\.com/blackmatrix7/ios_rule_script/[^/]+/rule/Shadowrocket/(China|Global)/\1\.list", native):
+        entries.append(f"DOMAIN-SET,{native[:-5]}_Domain.list,{policy}")
+    return entries
 
 
 # ==========================================================
@@ -549,11 +521,7 @@ def generate_shadowrocket(
         if target.startswith("[]"):
             continue
 
-        url = shadowrocket_ruleset_url(target)
-
-        lines.append(
-            f"RULE-SET,{url},{policy}"
-        )
+        lines.extend(shadowrocket_ruleset_entries(target, policy))
 
     lines.append("")
 
