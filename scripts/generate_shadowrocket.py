@@ -457,7 +457,37 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
+    # iOS: region names resolve directly to their existing automatic policy.
+    # Keep regex-only manual selectors as explicit optional business choices.
+    regions = {"🇭🇰香港", "🇹🇼台湾", "🇯🇵日本", "🇸🇬新加坡",
+               "🇰🇷韩国", "🇺🇸美国", "🇩🇪德国", "其他"}
+    by_name = {g.name: g for g in groups}
+    adapted = []
     for group in groups:
+        if group.name in regions:
+            auto = by_name[group.name + "-自动"]
+            if auto.kind not in ("url-test", "fallback"):
+                raise ValueError("Unexpected regional automatic policy")
+            adapted.append(Group(group.name, auto.kind, auto.tokens))
+            regex = group_regex(group.tokens)
+            if not regex:
+                raise ValueError("Missing regional manual filter")
+            adapted.append(Group(group.name + "-手动", "select", [regex]))
+            continue
+        if group.kind == "select":
+            refs = group_refs(group.tokens)
+            extras = []
+            for ref in refs:
+                if ref in regions:
+                    extras.append(ref + "-手动")
+                    # Preserve other explicitly reachable regional choices.
+                    extras.extend(x for x in group_refs(by_name[ref].tokens)
+                                  if x != ref + "-自动")
+            extras = list(dict.fromkeys(x for x in extras if x not in refs))
+            group = Group(group.name, group.kind,
+                          group.tokens + ["[]" + x for x in extras])
+        adapted.append(group)
+    for group in adapted:
         line = build_group_line(group)
 
         if line:
