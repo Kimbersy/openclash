@@ -469,7 +469,7 @@ def generate_shadowrocket(
             if auto.kind not in ("url-test", "fallback"):
                 raise ValueError("Unexpected regional automatic policy")
             adapted.append(Group(group.name, auto.kind, auto.tokens))
-            regex = group_regex(group.tokens)
+            regex = group_regex(group.tokens) or group_regex(auto.tokens)
             if not regex:
                 raise ValueError("Missing regional manual filter")
             adapted.append(Group(group.name + "-手动", "select", [regex]))
