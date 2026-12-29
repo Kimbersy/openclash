@@ -457,20 +457,23 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
-    # Collapse source selector wrappers into native iOS automatic policies.
-    # Keep only genuinely referenced helper pools (e.g. bandwidth fallback).
+    # Promote ordinary automatic wrappers; retain explicit recovery chains.
     by_name = {g.name: g for g in groups}
     wrappers = {}
+    recovery = {}
     for g in groups:
         if g.kind != "select":
             continue
         refs = group_refs(g.tokens)
-        if refs and refs[0] in (g.name + "-自动", g.name + "-兜底"):
-            target = by_name.get(refs[0])
-            if target and target.kind in ("url-test", "fallback"):
-                wrappers[g.name] = target
-    # A wrapper and its automatic target are equivalent after promotion.
-    # Keep only distinct leaf pools required by the two fallback chains.
+        if not refs:
+            continue
+        target = by_name.get(refs[0])
+        if not target:
+            continue
+        if target.name == g.name + "-自动" and target.kind in ("url-test", "fallback"):
+            wrappers[g.name] = target
+        elif target.name == g.name + "-兜底" and target.kind == "fallback":
+            recovery[g.name] = target
     aliases = {target.name: name for name, target in wrappers.items()}
     adapted = []
     for group in groups:
@@ -479,8 +482,22 @@ def generate_shadowrocket(
         if group.name in wrappers:
             target = wrappers[group.name]
             adapted.append(Group(group.name, target.kind, target.tokens))
-            continue
-        adapted.append(group)
+        elif group.name in recovery:
+            target = recovery[group.name]
+            primary = group.name + "-自动"
+            if primary not in by_name:
+                raise ValueError("Missing primary pool: " + group.name)
+            # Main group automatically fails over from preferred pool to
+            # the named recovery policy; no unrelated direct child.
+            adapted.append(Group(group.name, "fallback",
+                ["[]" + primary, "[]" + target.name] +
+                [t for t in target.tokens if not t.startswith("[]")]))
+        elif group.name in {g.name for g in recovery.values()}:
+            # Recovery may use every ordinary node, never special pools.
+            adapted.append(Group(group.name, "url-test",
+                by_name["所有-自动"].tokens))
+        else:
+            adapted.append(group)
     adapted = [Group(g.name, g.kind,
                      ["[]" + aliases.get(t[2:], t[2:]) if t.startswith("[]")
                       else t for t in g.tokens]) for g in adapted]
