@@ -498,7 +498,7 @@ def generate_shadowrocket(
         line = build_group_line(group)
 
         if line:
-            lines.append(line + (",hidden=1" if group.name in hidden else ""))
+            lines.append(line)
 
     # ------------------------------------------------------
     # Rule
