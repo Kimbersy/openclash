@@ -80,8 +80,8 @@ class ShadowrocketContract(unittest.TestCase):
 
     def test_rule_order_and_group_set(self):
         self.assertEqual(self.rules, self.expected_rules)
-        self.assertEqual(set(self.groups), set(self.source))
-        self.assertFalse(any(n.endswith("-手动") for n in self.groups))
+        expected = {n + "-手动" for n, (k, refs, _) in self.source.items() if k == "select" and refs and refs[0] in {n + "-自动", n + "-兜底"}}
+        self.assertEqual(set(self.groups), set(self.source) | expected)
 
     def test_graph_and_visible_automatic_leaves(self):
         for name, (kind, refs, opts) in self.groups.items():
@@ -89,6 +89,7 @@ class ShadowrocketContract(unittest.TestCase):
                 self.assertIn(kind, AUTO_TYPES | {"select"})
                 self.assertTrue(opts.get("hidden", "0") == "0")
                 self.assertNotIn("policy-select-name", opts)
+                self.assertFalse(refs and "policy-regex-filter" in opts)
                 self.assertTrue(set(refs) <= self.groups.keys() | BUILTINS)
                 if kind in AUTO_TYPES:
                     self.assertEqual(refs, [])
@@ -114,12 +115,12 @@ class ShadowrocketContract(unittest.TestCase):
                 actual_kind, actual_refs, opts = self.groups[name]
                 if name in PRIMARY:
                     self.assertEqual(actual_kind, "select")
-                    self.assertEqual(actual_refs, [name + "-自动", name + "-兜底"])
-                    self.assertEqual(opts["policy-regex-filter"], pattern)
+                    self.assertEqual(actual_refs, [name + "-自动", name + "-兜底", name + "-手动"])
+                    self.assertEqual(self.groups[name + "-手动"], ("select", [], {"policy-regex-filter": pattern}))
                 elif kind == "select" and refs and refs[0] == name + "-自动":
                     self.assertEqual(actual_kind, "select")
-                    self.assertEqual(actual_refs, refs)
-                    self.assertEqual(opts["policy-regex-filter"], pattern or self.source[refs[0]][2])
+                    self.assertEqual(actual_refs, refs + [name + "-手动"])
+                    self.assertEqual(self.groups[name + "-手动"], ("select", [], {"policy-regex-filter": pattern or self.source[refs[0]][2]}))
                     self.assertIn(self.groups[refs[0]][0], AUTO_TYPES)
                 else:
                     self.assertEqual((actual_kind, actual_refs), (kind, refs))
@@ -131,8 +132,8 @@ class ShadowrocketContract(unittest.TestCase):
         for name in PRIMARY:
             kind, refs, opts = self.groups[name + "-兜底"]
             self.assertEqual(kind, "select", name + " recovery must permit a fixed ordinary node")
-            self.assertEqual(refs, [ORDINARY])
-            self.assertEqual(opts.get("policy-regex-filter"), ordinary_filter)
+            self.assertEqual(refs, [ORDINARY, "所有-手动"])
+            self.assertEqual(self.groups["所有-手动"], ("select", [], {"policy-regex-filter": ordinary_filter}))
             self.assertEqual(self.groups[name + "-自动"][2]["policy-regex-filter"],
                              self.source[name + "-自动"][2])
 
@@ -147,6 +148,10 @@ class ShadowrocketContract(unittest.TestCase):
         ]
         def pool(group):
             self.assertIn(group, self.groups)
+            if group.endswith("-兜底"):
+                group = "所有-手动"
+            elif group + "-手动" in self.groups:
+                group += "-手动"
             self.assertIn("policy-regex-filter", self.groups[group][2])
             pattern = self.groups[group][2]["policy-regex-filter"]
             return {node for node in nodes if re.search(pattern, node)}
