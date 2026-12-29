@@ -457,50 +457,36 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
-    # Promote ordinary automatic wrappers; retain explicit recovery chains.
+    # Native iOS selectors retain manual leaves and a hidden automatic child.
     by_name = {g.name: g for g in groups}
-    wrappers = {}
-    recovery = {}
-    for g in groups:
-        if g.kind != "select":
-            continue
-        refs = group_refs(g.tokens)
-        if not refs:
-            continue
-        target = by_name.get(refs[0])
-        if not target:
-            continue
-        if target.name == g.name + "-自动" and target.kind in ("url-test", "fallback"):
-            wrappers[g.name] = target
-        elif target.name == g.name + "-兜底" and target.kind == "fallback":
-            recovery[g.name] = target
-    aliases = {target.name: name for name, target in wrappers.items()}
+    hidden = set()
     adapted = []
     for group in groups:
-        if group.name in aliases:
-            continue
-        if group.name in wrappers:
-            target = wrappers[group.name]
-            adapted.append(Group(group.name, target.kind, target.tokens))
-        elif group.name in recovery:
-            target = recovery[group.name]
-            primary = group.name + "-自动"
-            if primary not in by_name:
-                raise ValueError("Missing primary pool: " + group.name)
-            # Main group automatically fails over from preferred pool to
-            # the named recovery policy; no unrelated direct child.
-            adapted.append(Group(group.name, "fallback",
-                ["[]" + primary, "[]" + target.name] +
-                [t for t in target.tokens if not t.startswith("[]")]))
-        elif group.name in {g.name for g in recovery.values()}:
-            # Recovery may use every ordinary node, never special pools.
+        refs = group_refs(group.tokens)
+        if group.kind == "select" and refs:
+            target = by_name.get(refs[0])
+            if target and target.name == group.name + "-自动":
+                hidden.add(target.name)
+                tokens = list(group.tokens)
+                if not group_regex(tokens):
+                    regex = group_regex(target.tokens)
+                    if regex:
+                        tokens.append(regex)
+                adapted.append(Group(group.name, "select", tokens))
+                continue
+            if target and target.name == group.name + "-兜底":
+                primary = by_name[group.name + "-自动"]
+                hidden.update((primary.name, target.name))
+                adapted.append(Group(group.name, "select",
+                    ["[]" + primary.name, "[]" + target.name] +
+                    [t for t in group.tokens if not t.startswith("[]")]))
+                continue
+        if group.name.endswith("-兜底") and group.kind == "fallback":
+            # Flat ordinary pool: explicit recovery choice, no nested auto.
             adapted.append(Group(group.name, "url-test",
                 by_name["所有-自动"].tokens))
         else:
             adapted.append(group)
-    adapted = [Group(g.name, g.kind,
-                     ["[]" + aliases.get(t[2:], t[2:]) if t.startswith("[]")
-                      else t for t in g.tokens]) for g in adapted]
     names = {g.name for g in adapted}
     if len(names) != len(adapted):
         raise ValueError("Duplicate iOS policy name")
@@ -512,7 +498,7 @@ def generate_shadowrocket(
         line = build_group_line(group)
 
         if line:
-            lines.append(line)
+            lines.append(line + (",hidden=1" if group.name in hidden else ""))
 
     # ------------------------------------------------------
     # Rule
