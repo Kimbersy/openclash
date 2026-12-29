@@ -37,12 +37,11 @@ def source_contract():
                 rules.append("FINAL," + policy)
             else:
                 if "raw.githubusercontent.com/blackmatrix7/ios_rule_script/" in target:
-                    if "/rule/Clash/Global/Global.list" in target:
-                        target = ("https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/"
-                                  "release/rule/Shadowrocket/Proxy/Proxy.list")
-                    else:
-                        target = target.replace("/rule/Clash/", "/rule/Shadowrocket/")
+                    target = target.replace("/rule/Clash/", "/rule/Shadowrocket/")
                 rules.append("RULE-SET," + target + "," + policy)
+                if any(target.endswith("/Shadowrocket/" + name + "/" + name + ".list")
+                       for name in ("China", "Global")) and "raw.githubusercontent.com/blackmatrix7/ios_rule_script/" in target:
+                    rules.append("DOMAIN-SET," + target[:-5] + "_Domain.list," + policy)
     return groups, rules
 
 def parse_artifact(path=OUTPUT):
