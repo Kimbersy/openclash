@@ -457,26 +457,7 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
-    # Expose existing automatic child policies directly in parent selectors.
-    # Shadowrocket's group UI need not expose nested choices like Mihomo.
-    # Preserve original choices/order; append only already reachable policies.
-    by_name = {group.name: group for group in groups}
     for group in groups:
-        if group.kind == "select":
-            refs = group_refs(group.tokens)
-            extra = []
-            for ref in refs:
-                child = by_name.get(ref)
-                if child is None or child.kind != "select":
-                    continue
-                for name in group_refs(child.tokens):
-                    target = by_name.get(name)
-                    if (target is not None
-                            and target.kind in ("url-test", "fallback")
-                            and name not in refs and name not in extra):
-                        extra.append(name)
-            group = Group(group.name, group.kind,
-                          group.tokens + ["[]" + name for name in extra])
         line = build_group_line(group)
 
         if line:
