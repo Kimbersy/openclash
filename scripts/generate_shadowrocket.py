@@ -469,17 +469,9 @@ def generate_shadowrocket(
             target = by_name.get(refs[0])
             if target and target.kind in ("url-test", "fallback"):
                 wrappers[g.name] = target
-    removed = {g.name for g in wrappers.values()}
-    # Automatic pools referenced by a fallback remain separate dependencies.
-    retained = {ref for g in groups if g.kind != "select"
-                for ref in group_refs(g.tokens)}
-    aliases = {target.name: name for name, target in wrappers.items()
-               if target.name not in retained}
-    manual = {}
-    for name, target in wrappers.items():
-        regex = group_regex(by_name[name].tokens)
-        if regex:
-            manual[name] = Group(name + "-手动", "select", [regex])
+    # A wrapper and its automatic target are equivalent after promotion.
+    # Keep only distinct leaf pools required by the two fallback chains.
+    aliases = {target.name: name for name, target in wrappers.items()}
     adapted = []
     for group in groups:
         if group.name in aliases:
@@ -487,20 +479,7 @@ def generate_shadowrocket(
         if group.name in wrappers:
             target = wrappers[group.name]
             adapted.append(Group(group.name, target.kind, target.tokens))
-            if group.name in manual:
-                adapted.append(manual[group.name])
             continue
-        if group.kind == "select":
-            refs = group_refs(group.tokens)
-            extras = []
-            for ref in refs:
-                if ref in wrappers:
-                    if ref in manual:
-                        extras.append(manual[ref].name)
-                    extras.extend(group_refs(by_name[ref].tokens)[1:])
-            extras = list(dict.fromkeys(x for x in extras if x not in refs))
-            group = Group(group.name, group.kind,
-                          group.tokens + ["[]" + x for x in extras])
         adapted.append(group)
     adapted = [Group(g.name, g.kind,
                      ["[]" + aliases.get(t[2:], t[2:]) if t.startswith("[]")
