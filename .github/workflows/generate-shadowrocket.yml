@@ -6,11 +6,13 @@ on:
   push:
     branches:
       - automation-test
+      - shadowrocket-native-review-20261229
       - main
     paths:
       - "Clash-Li.ini"
       - "scripts/generate_shadowrocket.py"
       - "scripts/generate_android.py"
+      - "tests/test_shadowrocket_policy_contract.py"
       - "tests/test_epic_download_rules.py"
       - "tests/test_apple_tv_video_rules.py"
       - "list/AppleTVVideo.list"
@@ -136,6 +138,13 @@ jobs:
           print("Generated configuration validation passed.")
           PY
 
+      - name: Validate Shadowrocket offline policy contract
+        run: python tests/test_shadowrocket_policy_contract.py
+
+      - name: Verify isolated candidate reproduces committed outputs
+        if: github.ref_name == 'shadowrocket-native-review-20261229'
+        run: git diff --exit-code -- generated/
+
       - name: Validate Epic download rule boundaries
         run: python tests/test_epic_download_rules.py
 
@@ -156,6 +165,7 @@ jobs:
           head -n 30 generated/Shadowrocket.conf
 
       - name: Commit generated configs
+        if: github.ref_name != 'shadowrocket-native-review-20261229'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

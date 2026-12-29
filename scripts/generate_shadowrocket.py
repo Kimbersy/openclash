@@ -301,7 +301,7 @@ def build_select_line(group: Group) -> str:
     select 严格按照 INI 输出：
 
     - INI 中有 []引用 -> 输出对应引用
-    - INI 中有正则 -> 输出 policy-regex-filter
+    - 适配组中有正则 -> 输出 policy-regex-filter
     - INI 中没有 DIRECT -> 不补 DIRECT
     - INI 中没有 REJECT -> 不补 REJECT
     - 不生成 policy-select-name
@@ -457,16 +457,15 @@ def generate_shadowrocket(
     # 策略组
     # ------------------------------------------------------
 
-    # Native iOS selectors retain manual leaves and a hidden automatic child.
+    # Visible native select parents: choose the automatic child or pin a leaf.
+    # Never hide a choice, or nest another policy inside an automatic test.
     by_name = {g.name: g for g in groups}
-    hidden = set()
     adapted = []
     for group in groups:
         refs = group_refs(group.tokens)
         if group.kind == "select" and refs:
             target = by_name.get(refs[0])
             if target and target.name == group.name + "-自动":
-                hidden.add(target.name)
                 tokens = list(group.tokens)
                 if not group_regex(tokens):
                     regex = group_regex(target.tokens)
@@ -476,15 +475,19 @@ def generate_shadowrocket(
                 continue
             if target and target.name == group.name + "-兜底":
                 primary = by_name[group.name + "-自动"]
-                hidden.update((primary.name, target.name))
                 adapted.append(Group(group.name, "select",
                     ["[]" + primary.name, "[]" + target.name] +
                     [t for t in group.tokens if not t.startswith("[]")]))
                 continue
         if group.name.endswith("-兜底") and group.kind == "fallback":
-            # Flat ordinary pool: explicit recovery choice, no nested auto.
-            adapted.append(Group(group.name, "url-test",
-                by_name["所有-自动"].tokens))
+            # An explicit ordinary recovery selector. The user can choose the
+            # shared ordinary automatic pool or pin a concrete ordinary node.
+            # This is NOT an automatic transition from the preferred pool.
+            ordinary = by_name["所有-自动"]
+            regex = group_regex(ordinary.tokens)
+            if ordinary.kind != "url-test" or not regex or group_refs(ordinary.tokens):
+                raise ValueError("Invalid ordinary recovery pool")
+            adapted.append(Group(group.name, "select", ["[]" + ordinary.name, regex]))
         else:
             adapted.append(group)
     names = {g.name for g in adapted}
