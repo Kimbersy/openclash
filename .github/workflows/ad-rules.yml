@@ -1,0 +1,29 @@
+name: Conservative ad-domain validation
+on:
+  push:
+    branches: [main, adblock-validation-20261231]
+    paths:
+      - 'adblock-maintainer/**'
+      - '.github/workflows/ad-rules.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: conservative-ad-validation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Regression tests
+        working-directory: adblock-maintainer
+        run: python3 -m unittest -v test_maintainer.py
+      - name: Fetch immutable upstream and verify generated module
+        working-directory: adblock-maintainer
+        run: python3 verify_live.py
+      - name: Verify checkout unchanged
+        run: git diff --exit-code
