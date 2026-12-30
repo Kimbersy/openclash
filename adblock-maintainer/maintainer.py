@@ -105,10 +105,14 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): raise GateError("redirect refused")
 
 def get(url,limit=MAX_BYTES):
-    # Calls only hardcoded GitHub HTTPS hosts. No auth headers, no user URLs, no proxies from env.
+    # Calls only hardcoded GitHub HTTPS hosts. No user URLs or proxies. Optional ephemeral CI token goes to exact public API ref only.
     from urllib.request import ProxyHandler
     if not url.startswith(("https://api.github.com/","https://raw.githubusercontent.com/")): raise GateError("not an approved host")
-    req=Request(url,headers={"User-Agent":"conservative-rule-maintainer/1","Accept-Encoding":"identity"})
+    headers={"User-Agent":"conservative-rule-maintainer/1","Accept-Encoding":"identity"}
+    token=os.environ.get("AD_RULES_API_TOKEN")
+    if token and url==f"https://api.github.com/repos/{UPSTREAM}/git/ref/heads/main":
+        headers["Authorization"]="Bearer "+token
+    req=Request(url,headers=headers)
     with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=15) as resp:
         if resp.status!=200 or resp.geturl()!=url: raise GateError("unexpected HTTP response")
         length=resp.headers.get("Content-Length")

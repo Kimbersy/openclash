@@ -23,6 +23,8 @@ jobs:
         working-directory: adblock-maintainer
         run: python3 -m unittest -v test_maintainer.py
       - name: Fetch immutable upstream and verify generated module
+        env:
+          AD_RULES_API_TOKEN: ${{ github.token }}
         working-directory: adblock-maintainer
         run: python3 verify_live.py
       - name: Verify checkout unchanged

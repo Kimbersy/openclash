@@ -1,6 +1,6 @@
-import json,tempfile,unittest
+import json,tempfile,unittest,os
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 import maintainer as m
 SRC=(m.HERE/'fixtures/upstream-20261230.module').read_bytes()
 OLD=(m.HERE/'fixtures/upstream-20261229.module').read_bytes()
@@ -29,6 +29,21 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(m.fetch(get),(m.PIN,SRC))
         self.assertEqual(len(urls),3)
         self.assertTrue(all(m.PIN in u for u in urls[1:]))
+    def test_ephemeral_token_api_only(self):
+        urls=[f"https://api.github.com/repos/{m.UPSTREAM}/git/ref/heads/main",
+              f"https://raw.githubusercontent.com/{m.UPSTREAM}/{m.PIN}/{m.PATH}"]
+        reqs=[]
+        def open_request(req,timeout):
+            reqs.append(req)
+            r=MagicMock(); r.status=200; r.geturl.return_value=req.full_url
+            r.headers={}; r.read.return_value=b"data"
+            cm=MagicMock(); cm.__enter__.return_value=r
+            return cm
+        with patch.dict(os.environ,{"AD_RULES_API_TOKEN":"synthetic-test-token"}), patch.object(m,"build_opener") as op:
+            op.return_value.open.side_effect=open_request
+            for u in urls: self.assertEqual(m.get(u),b"data")
+        self.assertEqual(reqs[0].get_header("Authorization"),"Bearer synthetic-test-token")
+        self.assertIsNone(reqs[1].get_header("Authorization"))
     def test_bad_ref(self):
         with self.assertRaises(m.GateError): m.fetch(lambda u:b'{"ref":"refs/heads/main","object":{"type":"commit","sha":"main"}}')
     def test_license_change(self):
