@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from routing_contract import parse_rule, validate_rules
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,25 +70,7 @@ def parse_ini(
         # ----------------------------------------------------
 
         if line.startswith("ruleset="):
-            body = line[len("ruleset="):]
-
-            if "," not in body:
-                raise ValueError(
-                    f"无法解析 ruleset：{line}"
-                )
-
-            policy, target = body.split(
-                ",",
-                1,
-            )
-
-            rulesets.append(
-                (
-                    policy.strip(),
-                    target.strip(),
-                )
-            )
-
+            rulesets.append(parse_rule(line))
             continue
 
         # ----------------------------------------------------
@@ -1201,6 +1184,7 @@ def generate_android(
     groups: list[Group],
 ) -> str:
 
+    validate_rules(rulesets, groups)
     lines: list[str] = [
         "# ==================================================",
         "# AUTO-GENERATED FILE",
