@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from routing_contract import parse_rule, validate_rules
+from routing_contract import check_directive, parse_rule, validate_rules
 
 
 # ==========================================================
@@ -63,6 +63,7 @@ def parse_ini(path: Path) -> tuple[list[tuple[str, str]], list[Group]]:
 
     for raw in text.splitlines():
         line = raw.strip()
+        check_directive(line)
 
         if not line or line.startswith((";", "#")):
             continue
@@ -76,7 +77,7 @@ def parse_ini(path: Path) -> tuple[list[tuple[str, str]], list[Group]]:
             parts = body.split("`")
 
             if len(parts) < 2:
-                continue
+                raise ValueError("Malformed group")
 
             name = parts[0].strip()
             kind = parts[1].strip()
@@ -395,7 +396,7 @@ def build_group_line(group: Group) -> str | None:
         return build_fallback_line(group)
 
     # 不猜测未知策略类型，也不新增替代策略。
-    return None
+    raise ValueError("Unsupported group type")
 
 
 # ==========================================================

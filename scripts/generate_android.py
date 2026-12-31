@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from routing_contract import parse_rule, validate_rules
+from routing_contract import check_directive, parse_rule, validate_rules
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +55,7 @@ def parse_ini(
 
     for raw in text.splitlines():
         line = raw.strip()
+        check_directive(line)
 
         if not line:
             continue
