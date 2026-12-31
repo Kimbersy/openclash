@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from routing_contract import parse_rule, validate_rules
 
 
 # ==========================================================
@@ -67,19 +68,7 @@ def parse_ini(path: Path) -> tuple[list[tuple[str, str]], list[Group]]:
             continue
 
         if line.startswith("ruleset="):
-            body = line[len("ruleset="):]
-
-            if "," not in body:
-                # 非法行直接忽略，不额外创造替代规则
-                continue
-
-            policy, target = body.split(",", 1)
-            policy = policy.strip()
-            target = target.strip()
-
-            if policy and target:
-                rulesets.append((policy, target))
-
+            rulesets.append(parse_rule(line))
             continue
 
         if line.startswith("custom_proxy_group="):
@@ -418,6 +407,7 @@ def generate_shadowrocket(
     groups: list[Group],
 ) -> str:
 
+    validate_rules(rulesets, groups)
     lines: list[str] = [
         GENERAL.rstrip(),
         "",
@@ -519,7 +509,7 @@ def generate_shadowrocket(
         # 如果未来出现其他 [] 内联规则，
         # 这里不擅自推断或新增含义。
         if target.startswith("[]"):
-            continue
+            raise ValueError("Unsupported inline rule: " + target)
 
         lines.extend(shadowrocket_ruleset_entries(target, policy))
 
