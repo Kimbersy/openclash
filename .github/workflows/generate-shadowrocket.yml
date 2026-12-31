@@ -5,10 +5,13 @@ on:
 
   push:
     branches:
+      - routing-contract-20261231
       - automation-test
       - main
     paths:
       - "Clash-Li.ini"
+      - "scripts/routing_contract.py"
+      - "tests/test_routing_contract.py"
       - "scripts/generate_shadowrocket.py"
       - "scripts/generate_android.py"
       - "tests/test_shadowrocket_policy_contract.py"
@@ -54,6 +57,9 @@ jobs:
             echo "Please use https://www.gstatic.com/generate_204"
             exit 1
           fi
+
+      - name: Verify shared routing contract and unchanged baseline
+        run: python tests/test_routing_contract.py
 
       - name: Generate Shadowrocket config
         run: |
@@ -160,6 +166,7 @@ jobs:
           head -n 30 generated/Shadowrocket.conf
 
       - name: Commit generated configs
+        if: github.ref_name != 'routing-contract-20261231'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
