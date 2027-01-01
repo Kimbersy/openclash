@@ -35,6 +35,12 @@ def source_contract():
             policy, target = line.split("=", 1)[1].split(",", 1)
             if target == "[]FINAL":
                 rules.append("FINAL," + policy)
+            elif target.startswith("[]"):
+                fields = target[2:].split(",")
+                if fields[0] == "IP-CIDR6":
+                    fields[0] = "IP-CIDR"
+                fields.insert(2, policy)
+                rules.append(",".join(fields))
             else:
                 if "raw.githubusercontent.com/blackmatrix7/ios_rule_script/" in target:
                     target = target.replace("/rule/Clash/", "/rule/Shadowrocket/")

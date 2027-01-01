@@ -36,6 +36,13 @@ proxy-providers:
       expected-status: 204
 
 proxy-groups:
+  - name: '🌐 未分类'
+    type: select
+    proxies:
+      - '所有-自动'
+      - '所有'
+      - '🏠 国内'
+      - 'REJECT'
   - name: '🤖 AI'
     type: select
     proxies:
@@ -806,4 +813,17 @@ rules:
   - 'RULE-SET,rule_17,🌍 国外'
   - 'RULE-SET,rule_18,🌍 国外'
   - 'RULE-SET,rule_19,🌍 国外'
-  - 'MATCH,🏠 国内'
+  - 'DOMAIN-SUFFIX,localhost,🏠 国内'
+  - 'DOMAIN-SUFFIX,local,🏠 国内'
+  - 'DOMAIN-SUFFIX,home.arpa,🏠 国内'
+  - 'IP-CIDR,127.0.0.0/8,🏠 国内'
+  - 'IP-CIDR,10.0.0.0/8,🏠 国内'
+  - 'IP-CIDR,172.16.0.0/12,🏠 国内'
+  - 'IP-CIDR,192.168.0.0/16,🏠 国内'
+  - 'IP-CIDR,169.254.0.0/16,🏠 国内'
+  - 'IP-CIDR,100.64.0.0/10,🏠 国内'
+  - 'IP-CIDR6,::1/128,🏠 国内'
+  - 'IP-CIDR6,fc00::/7,🏠 国内'
+  - 'IP-CIDR6,fe80::/10,🏠 国内'
+  - 'GEOIP,CN,🏠 国内'
+  - 'MATCH,🌐 未分类'

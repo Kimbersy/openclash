@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from routing_contract import check_directive, parse_rule, validate_rules
+from routing_contract import check_directive, inline_rule, parse_rule, validate_rules
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1014,7 +1014,7 @@ def generate_rule_providers(
 
     for policy, target in rulesets:
 
-        # []FINAL 不需要 provider
+        # Inline rules have no provider or cache slot.
         if target.startswith("[]"):
             continue
 
@@ -1126,16 +1126,12 @@ def generate_rules(
             continue
 
         # ----------------------------------------------------
-        # 暂不静默处理其他 [] 内联规则
+        # Preserve the source position without advancing provider numbering.
         # ----------------------------------------------------
 
         if target.startswith("[]"):
-            raise ValueError(
-                "发现尚未支持的"
-                "内联 ruleset：\n"
-                f"ruleset="
-                f"{policy},{target}"
-            )
+            lines.append("  - " + yaml_quote(inline_rule(target, policy)))
+            continue
 
         (
             provider_id,

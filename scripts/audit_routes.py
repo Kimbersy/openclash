@@ -72,13 +72,16 @@ def audit(cache, fetch=False):
     sr.validate_rules(rules, groups)
     android = yaml.safe_load(Path("generated/Clash-Meta-Android.template.yaml").read_text(encoding="utf8"))
     expected = []
-    for rule in android["rules"][:-1]:
+    remote = [(p, u) for p, u in rules if not u.startswith("[]")]
+    inline = rules[len(remote):-1]
+    for rule in android["rules"][:len(remote)]:
         tag, key, dest = rule.split(",")
         provider = android["rule-providers"][key]
         if (tag, provider["behavior"], provider["format"]) != ("RULE-SET", "classical", "text"):
             raise ValueError("Android provider mismatch")
         expected.append((dest, provider["url"]))
-    if expected != rules[:-1] or android["rules"][-1] != "MATCH," + rules[-1][0]:
+    tail = [sr.inline_rule(u, p) for p, u in inline] + ["MATCH," + rules[-1][0]]
+    if expected != remote or android["rules"][len(remote):] != tail:
         raise ValueError("Android precedence mismatch")
     ios = Path("generated/Shadowrocket.conf").read_text(encoding="utf8").split("[Rule]")[1].split("\n[")[0]
     entries = [l for l in ios.splitlines() if l.strip() and not l.startswith(("#", ";"))]
@@ -120,7 +123,7 @@ def audit(cache, fetch=False):
                            duplicates=len(source)-len(a), first=dict(hits),
                            missing=dict(Counter(r[0] for r in (a-b).elements())),
                            extra=dict(Counter(r[0] for r in (b-a).elements()))))
-    if entries != ["FINAL," + rules[-1][0]]:
+    if entries != [sr.inline_rule(u, p, ios=True) for p, u in inline] + ["FINAL," + rules[-1][0]]:
         raise ValueError("unexpected terminal rules")
     print(json.dumps(dict(resources=digests, ipv6_aliases=aliases, audit=report), indent=2))
     if any(r["missing"] or r["extra"] for r in report):

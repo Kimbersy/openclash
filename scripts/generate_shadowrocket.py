@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from routing_contract import check_directive, parse_rule, validate_rules
+from routing_contract import check_directive, inline_rule, parse_rule, validate_rules
 
 
 # ==========================================================
@@ -403,9 +403,20 @@ def build_group_line(group: Group) -> str | None:
 # Shadowrocket 配置生成
 # ==========================================================
 
+# Optional experiment. Leave the ordinary recovery pool, primary pools,
+# game tests, and fallback groups on the exact source schedule.
+SLOW_TRIAL = frozenset({
+    "⚠️ 特殊计费节点-自动", "🏷️ 优惠倍率节点-自动", "🔵 电信优选-自动",
+    "🔴 联通优选-自动", "📱 移动优选-自动", "🇭🇰香港-自动", "🇯🇵日本-自动",
+    "🇸🇬新加坡-自动", "🇰🇷韩国-自动", "🤖 美国-Gemini-自动", "🇺🇸美国-自动",
+    "🇩🇪德国-自动", "其他-自动",
+})
+
+
 def generate_shadowrocket(
     rulesets: list[tuple[str, str]],
     groups: list[Group],
+    *, resident=False,
 ) -> str:
 
     validate_rules(rulesets, groups)
@@ -477,6 +488,8 @@ def generate_shadowrocket(
             raise ValueError("Missing iOS policy dependency: " + g.name)
     for group in adapted:
         line = build_group_line(group)
+        if resident and group.kind == "url-test" and group.name in SLOW_TRIAL:
+            line = line.replace(",interval=180,", ",interval=300,")
 
         if line:
             lines.append(line)
@@ -495,22 +508,15 @@ def generate_shadowrocket(
 
     for policy, target in rulesets:
 
-        # INI：
-        # ruleset=🏠 国内,[]FINAL
-        #
-        # Shadowrocket：
-        # FINAL,🏠 国内
         if target == "[]FINAL":
             lines.append(
                 f"FINAL,{policy}"
             )
             continue
 
-        # 当前 INI 除 FINAL 外均为远程规则集。
-        # 如果未来出现其他 [] 内联规则，
-        # 这里不擅自推断或新增含义。
         if target.startswith("[]"):
-            raise ValueError("Unsupported inline rule: " + target)
+            lines.append(inline_rule(target, policy, ios=True))
+            continue
 
         lines.extend(shadowrocket_ruleset_entries(target, policy))
 
@@ -540,6 +546,12 @@ def generate_shadowrocket(
 # ==========================================================
 
 def main() -> None:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resident", action="store_true",
+                        help="Write a separate experimental profile")
+    trial = parser.parse_args().resident
+    output = OUTPUT.with_name("Shadowrocket.resident.conf") if trial else OUTPUT
 
     if not SOURCE_INI.exists():
         raise FileNotFoundError(
@@ -553,6 +565,7 @@ def main() -> None:
     content = generate_shadowrocket(
         rulesets,
         groups,
+        resident=trial,
     )
 
     OUTPUT.parent.mkdir(
@@ -560,14 +573,14 @@ def main() -> None:
         exist_ok=True,
     )
 
-    OUTPUT.write_text(
+    output.write_text(
         content,
         encoding="utf-8",
     )
 
     print(
         "Generated:",
-        OUTPUT.relative_to(ROOT),
+        output.relative_to(ROOT),
     )
 
     print(
