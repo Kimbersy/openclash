@@ -6,9 +6,13 @@ the failure modes seen after collapsing or hiding groups. No live subscriptions.
 import os
 from pathlib import Path
 import re
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from generate_shadowrocket import generate_shadowrocket, parse_ini, resident_policy
+from routing_contract import inline_rule
 SOURCE = ROOT / "Clash-Li.ini"
 OUTPUT = Path(os.environ.get("SHADOWROCKET_CONFIG", str(ROOT / "generated/Shadowrocket.conf")))
 PRIMARY = ("⚡ 低延迟", "📶 高带宽")
@@ -22,7 +26,10 @@ BUILTINS = {"DIRECT", "REJECT"}
 
 def source_contract():
     groups, rules = {}, []
-    for line in SOURCE.read_text(encoding="utf-8-sig").splitlines():
+    source_rules, source_groups = resident_policy(*parse_ini(SOURCE))
+    lines = ["custom_proxy_group=" + "`".join([g.name, g.kind, *g.tokens]) for g in source_groups]
+    lines += [f"ruleset={policy},{target}" for policy, target in source_rules]
+    for line in lines:
         if line.startswith("custom_proxy_group="):
             name, kind, *tokens = line.split("=", 1)[1].split("`")
             refs = [t[2:] for t in tokens if t.startswith("[]")]
@@ -35,6 +42,8 @@ def source_contract():
             policy, target = line.split("=", 1)[1].split(",", 1)
             if target == "[]FINAL":
                 rules.append("FINAL," + policy)
+            elif target.startswith("[]"):
+                rules.append(inline_rule(target, policy, ios=True))
             else:
                 if "raw.githubusercontent.com/blackmatrix7/ios_rule_script/" in target:
                     target = target.replace("/rule/Clash/", "/rule/Shadowrocket/")
@@ -72,6 +81,16 @@ def parse_artifact(path=OUTPUT):
     return groups, rules
 
 class ShadowrocketContract(unittest.TestCase):
+    def test_published_resident_defaults(self):
+        profile = OUTPUT.read_text(encoding="utf8")
+        self.assertEqual(profile, generate_shadowrocket(
+            *resident_policy(*parse_ini(SOURCE)), resident=True
+        ))
+        self.assertEqual(profile.count(",interval=300,"), 13)
+        self.assertEqual(self.rules[-2:], ["GEOIP,CN,🏠 国内", "FINAL,🌐 未分类"])
+        self.assertEqual(self.groups["🌐 未分类"][1], ["🏠 国内", "所有-自动", "所有", "REJECT"])
+        self.assertEqual(self.groups["🏠 国内"][1], ["DIRECT", "REJECT"])
+
     @classmethod
     def setUpClass(cls):
         cls.source, cls.expected_rules = source_contract()

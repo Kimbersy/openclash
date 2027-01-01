@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from routing_contract import check_directive, inline_rule, parse_rule, validate_rules
 
 
 # ==========================================================
@@ -17,9 +18,7 @@ OUTPUT = ROOT / "generated" / "Shadowrocket.conf"
 # ==========================================================
 # Shadowrocket 固定基础设置
 #
-# 这里只保留客户端运行所需的基础设置；
-# 不在这里增加任何业务分流、策略组、DIRECT/REJECT、
-# LAN/GEOIP 等 INI 中未定义的策略内容。
+# 这里只保留客户端运行所需的基础设置。
 # ==========================================================
 
 GENERAL = """[General]
@@ -62,24 +61,13 @@ def parse_ini(path: Path) -> tuple[list[tuple[str, str]], list[Group]]:
 
     for raw in text.splitlines():
         line = raw.strip()
+        check_directive(line)
 
         if not line or line.startswith((";", "#")):
             continue
 
         if line.startswith("ruleset="):
-            body = line[len("ruleset="):]
-
-            if "," not in body:
-                # 非法行直接忽略，不额外创造替代规则
-                continue
-
-            policy, target = body.split(",", 1)
-            policy = policy.strip()
-            target = target.strip()
-
-            if policy and target:
-                rulesets.append((policy, target))
-
+            rulesets.append(parse_rule(line))
             continue
 
         if line.startswith("custom_proxy_group="):
@@ -87,7 +75,7 @@ def parse_ini(path: Path) -> tuple[list[tuple[str, str]], list[Group]]:
             parts = body.split("`")
 
             if len(parts) < 2:
-                continue
+                raise ValueError("Malformed group")
 
             name = parts[0].strip()
             kind = parts[1].strip()
@@ -406,18 +394,30 @@ def build_group_line(group: Group) -> str | None:
         return build_fallback_line(group)
 
     # 不猜测未知策略类型，也不新增替代策略。
-    return None
+    raise ValueError("Unsupported group type")
 
 
 # ==========================================================
 # Shadowrocket 配置生成
 # ==========================================================
 
+# Optional experiment. Leave the ordinary recovery pool, primary pools,
+# game tests, and fallback groups on the exact source schedule.
+SLOW_TRIAL = frozenset({
+    "⚠️ 特殊计费节点-自动", "🏷️ 优惠倍率节点-自动", "🔵 电信优选-自动",
+    "🔴 联通优选-自动", "📱 移动优选-自动", "🇭🇰香港-自动", "🇯🇵日本-自动",
+    "🇸🇬新加坡-自动", "🇰🇷韩国-自动", "🤖 美国-Gemini-自动", "🇺🇸美国-自动",
+    "🇩🇪德国-自动", "其他-自动",
+})
+
+
 def generate_shadowrocket(
     rulesets: list[tuple[str, str]],
     groups: list[Group],
+    *, resident=False,
 ) -> str:
 
+    validate_rules(rulesets, groups)
     lines: list[str] = [
         GENERAL.rstrip(),
         "",
@@ -485,7 +485,13 @@ def generate_shadowrocket(
                for ref in group_refs(g.tokens)):
             raise ValueError("Missing iOS policy dependency: " + g.name)
     for group in adapted:
+        if resident and group.name == rulesets[-1][0] and "[]🏠 国内" in group.tokens:
+            group = Group(group.name, group.kind, [
+                "[]🏠 国内", *(token for token in group.tokens if token != "[]🏠 国内")
+            ])
         line = build_group_line(group)
+        if resident and group.kind == "url-test" and group.name in SLOW_TRIAL:
+            line = line.replace(",interval=180,", ",interval=300,")
 
         if line:
             lines.append(line)
@@ -504,21 +510,14 @@ def generate_shadowrocket(
 
     for policy, target in rulesets:
 
-        # INI：
-        # ruleset=🏠 国内,[]FINAL
-        #
-        # Shadowrocket：
-        # FINAL,🏠 国内
         if target == "[]FINAL":
             lines.append(
                 f"FINAL,{policy}"
             )
             continue
 
-        # 当前 INI 除 FINAL 外均为远程规则集。
-        # 如果未来出现其他 [] 内联规则，
-        # 这里不擅自推断或新增含义。
         if target.startswith("[]"):
+            lines.append(inline_rule(target, policy, ios=True))
             continue
 
         lines.extend(shadowrocket_ruleset_entries(target, policy))
@@ -548,20 +547,54 @@ def generate_shadowrocket(
 # MAIN
 # ==========================================================
 
+def resident_policy(rulesets, groups):
+    """Adapt shared policy for the published Shadowrocket profile only."""
+    domestic = "🏠 国内"
+    unclassified = "🌐 未分类"
+    if rulesets[-1:] != [(domestic, "[]FINAL")]:
+        raise ValueError("Expected the shared domestic FINAL for the iOS overlay")
+    local_rules = (
+        "DOMAIN-SUFFIX,localhost", "DOMAIN-SUFFIX,local", "DOMAIN-SUFFIX,home.arpa",
+        "IP-CIDR,127.0.0.0/8", "IP-CIDR,10.0.0.0/8", "IP-CIDR,172.16.0.0/12",
+        "IP-CIDR,192.168.0.0/16", "IP-CIDR,169.254.0.0/16", "IP-CIDR,100.64.0.0/10",
+        "IP-CIDR6,::1/128", "IP-CIDR6,fc00::/7", "IP-CIDR6,fe80::/10", "GEOIP,CN",
+    )
+    rules = [*rulesets[:-1], *((domestic, "[]" + rule) for rule in local_rules),
+             (unclassified, "[]FINAL")]
+    multipliers = (r"(0\.[0-9]+)", r"(1\.0*[1-9][0-9]*|([2-9]|[1-9][0-9]+)(\.[0-9]+)?)")
+
+    def bound_suffix(token):
+        for multiplier in multipliers:
+            for unit in (r"\s*[xX", r"\s*倍"):
+                suffix = multiplier + unit
+                token = token.replace(suffix, r"(?:^|[^0-9.])" + suffix)
+        return token
+
+    adapted = [Group(group.name, group.kind, [bound_suffix(t) for t in group.tokens])
+               for group in groups]
+    adapted.append(Group(unclassified, "select", ["[]" + domestic, "[]所有-自动", "[]所有", "[]REJECT"]))
+    return rules, adapted
+
+
 def main() -> None:
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resident", action="store_true",
+                        help="Write a separate experimental profile")
+    separate = parser.parse_args().resident
+    output = OUTPUT.with_name("Shadowrocket.resident.conf") if separate else OUTPUT
 
     if not SOURCE_INI.exists():
         raise FileNotFoundError(
             f"找不到主配置：{SOURCE_INI}"
         )
 
-    rulesets, groups = parse_ini(
-        SOURCE_INI
-    )
+    rulesets, groups = resident_policy(*parse_ini(SOURCE_INI))
 
     content = generate_shadowrocket(
         rulesets,
         groups,
+        resident=True,
     )
 
     OUTPUT.parent.mkdir(
@@ -569,14 +602,14 @@ def main() -> None:
         exist_ok=True,
     )
 
-    OUTPUT.write_text(
+    output.write_text(
         content,
         encoding="utf-8",
     )
 
     print(
         "Generated:",
-        OUTPUT.relative_to(ROOT),
+        output.relative_to(ROOT),
     )
 
     print(

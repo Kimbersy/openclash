@@ -10,6 +10,7 @@ on:
     paths:
       - "Clash-Li.ini"
       - "scripts/generate_shadowrocket.py"
+      - "scripts/routing_contract.py"
       - "scripts/generate_android.py"
       - "tests/test_shadowrocket_policy_contract.py"
       - "tests/test_epic_download_rules.py"
