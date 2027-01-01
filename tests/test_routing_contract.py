@@ -13,14 +13,18 @@ class Contract(unittest.TestCase):
         import yaml
         for module, generate in [(android, android.generate_android), (ios, ios.generate_shadowrocket)]:
             rules, groups = module.parse_ini(ROOT / "Clash-Li.ini")
+            self.assertEqual(groups[-1].name, "🌐 未分类")
             self.assertEqual(rules[-2:], [("🏠 国内", "[]GEOIP,CN"), ("🌐 未分类", "[]FINAL")])
             rendered = generate(rules, groups)
             if module is ios:
+                group_block = rendered.split("[Proxy Group]")[1].split("[Rule]")[0].strip()
+                self.assertTrue(group_block.splitlines()[-1].startswith("🌐 未分类 = select,"))
                 self.assertTrue(rendered.rstrip().endswith("GEOIP,CN,🏠 国内\nFINAL,🌐 未分类"))
                 self.assertIn("IP-CIDR,fc00::/7,🏠 国内", rendered)
                 self.assertIn("🌐 未分类 = select,所有-自动,所有,🏠 国内,REJECT", rendered)
             else:
                 config = yaml.safe_load(rendered)
+                self.assertEqual(config["proxy-groups"][-1]["name"], "🌐 未分类")
                 self.assertEqual(config["rules"][-2:], ["GEOIP,CN,🏠 国内", "MATCH,🌐 未分类"])
                 self.assertEqual(len(config["rule-providers"]), 22)
                 self.assertIn("IP-CIDR6,fc00::/7,🏠 国内", config["rules"])

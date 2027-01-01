@@ -161,6 +161,15 @@ class ShadowrocketContract(unittest.TestCase):
             pattern = self.groups[group][2]["policy-regex-filter"]
             return {node for node in nodes if re.search(pattern, node)}
         excluded = set(nodes[14:])
+        # All groups active, no request coalescing. A model, not device telemetry.
+        automatic = [(name, int(opts["interval"])) for name, (kind, _, opts)
+                     in self.groups.items() if kind in AUTO_TYPES]
+        self.assertEqual(len(automatic), 18)
+        self.assertEqual(sum(len(pool(name)) for name, _ in automatic), 37)
+        self.assertEqual(sum(len(pool(name)) * 3600 // interval for name, interval in automatic),
+                         588 if any(interval == 300 for _, interval in automatic) else 740)
+        for name, _ in automatic:
+            self.assertFalse(re.search(self.groups[name][2]["policy-regex-filter"], "Demo VIP6"))
         self.assertEqual(pool(ORDINARY), set(nodes) - excluded)
         self.assertEqual(pool(PRIMARY[0] + "-自动"), {"香港 低延迟 01"})
         self.assertEqual(pool(PRIMARY[1] + "-自动"), {"日本 高带宽 01"})
