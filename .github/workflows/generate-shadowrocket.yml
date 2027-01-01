@@ -18,6 +18,10 @@ on:
       - "tests/test_epic_download_rules.py"
       - "tests/test_apple_tv_video_rules.py"
       - "list/AppleTVVideo.list"
+      - "list/EpicDownload.list"
+      - "generated/Shadowrocket.conf"
+      - "generated/Shadowrocket.resident.conf"
+      - "generated/Clash-Meta-Android.template.yaml"
       - ".github/workflows/generate-shadowrocket.yml"
 
 permissions:
@@ -42,8 +46,7 @@ jobs:
 
       - name: Install validator
         run: |
-          python -m pip install --upgrade pip
-          pip install pyyaml
+          python -m pip install PyYAML==6.0.3
 
       - name: Check Python scripts
         run: |
@@ -58,16 +61,17 @@ jobs:
             exit 1
           fi
 
-      - name: Verify shared routing contract and unchanged baseline
-        run: python tests/test_routing_contract.py
-
-      - name: Generate Shadowrocket config
+      - name: Generate both Shadowrocket profiles
         run: |
           python scripts/generate_shadowrocket.py
+          python scripts/generate_shadowrocket.py --resident
 
       - name: Generate Android Mihomo template
         run: |
           python scripts/generate_android.py
+
+      - name: Compare generated files with the current INI
+        run: python tests/test_routing_contract.py
 
       - name: Validate generated files
         run: |
@@ -144,7 +148,9 @@ jobs:
           PY
 
       - name: Validate Shadowrocket offline policy contract
-        run: python tests/test_shadowrocket_policy_contract.py
+        run: |
+          python tests/test_shadowrocket_policy_contract.py
+          SHADOWROCKET_CONFIG=generated/Shadowrocket.resident.conf python tests/test_shadowrocket_policy_contract.py
 
       - name: Validate Epic download rule boundaries
         run: python tests/test_epic_download_rules.py
@@ -152,27 +158,22 @@ jobs:
       - name: Validate Apple TV video scope and provider stability
         run: python tests/test_apple_tv_video_rules.py
 
-      - name: Show generated files
+      - name: Record source and output digests
         run: |
-          echo "===== Generated files ====="
-          ls -lah generated
-
-          echo
-          echo "===== Android preview ====="
-          head -n 40 generated/Clash-Meta-Android.template.yaml
-
-          echo
-          echo "===== Shadowrocket preview ====="
-          head -n 30 generated/Shadowrocket.conf
+          sha256sum Clash-Li.ini generated/Shadowrocket{,.resident}.conf generated/Clash-Meta-Android.template.yaml
+          if [[ "$GITHUB_REF" == refs/heads/routing-contract-20261231 ]]; then
+            git diff --exit-code --stat -- generated/
+          fi
 
       - name: Commit generated configs
-        if: github.ref_name != 'routing-contract-20261231'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/automation-test'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add \
             generated/Shadowrocket.conf \
+            generated/Shadowrocket.resident.conf \
             generated/Clash-Meta-Android.template.yaml
 
           if git diff --cached --quiet; then

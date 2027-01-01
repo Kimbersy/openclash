@@ -9,6 +9,34 @@ import generate_android as android
 import generate_shadowrocket as ios
 
 class Contract(unittest.TestCase):
+    def test_rule_refresh_preserves_selectors_and_provider_ids(self):
+        import yaml
+        source = (ROOT / "Clash-Li.ini").read_text(encoding="utf-8-sig")
+        for setting in ("enable_rule_generator", "overwrite_original_rules"):
+            self.assertEqual(source.splitlines().count(setting+"=true"), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "Clash-Li.ini"
+            path.write_text(source.replace("/list/AI.list", "/list/Trial.list"), encoding="utf8")
+            previous, groups = ios.parse_ini(ROOT / "Clash-Li.ini")
+            changed, updated = ios.parse_ini(path)
+            self.assertNotEqual(previous, changed)
+            for resident in (False, True):
+                before = ios.generate_shadowrocket(previous, groups, resident=resident)
+                after = ios.generate_shadowrocket(changed, updated, resident=resident)
+                self.assertEqual(after.split("[Rule]")[0], before.split("[Rule]")[0])
+                self.assertIn("/list/Trial.list", after)
+                self.assertEqual(before, after.replace("/list/Trial.list", "/list/AI.list"))
+                self.assertFalse(any(x in after.lower() for x in
+                                     ("policy-select-name=", "[proxy]\n", "update-url =", "include =")))
+            old = yaml.safe_load(android.generate_android(*android.parse_ini(ROOT / "Clash-Li.ini")))
+            new = yaml.safe_load(android.generate_android(*android.parse_ini(path)))
+            self.assertTrue(new["profile"]["store-selected"])
+            self.assertEqual(new["proxy-groups"], old["proxy-groups"])
+            self.assertEqual(new["rules"], old["rules"])
+            self.assertEqual({k:v["path"] for k,v in new["rule-providers"].items()},
+                             {k:v["path"] for k,v in old["rule-providers"].items()})
+            self.assertTrue(new["rule-providers"]["rule_01"]["url"].endswith("/list/Trial.list"))
+
     def test_tail_and_provider_stability(self):
         import yaml
         for module, generate in [(android, android.generate_android), (ios, ios.generate_shadowrocket)]:
